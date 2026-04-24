@@ -1,8 +1,10 @@
 'use client'
 import axios from 'axios';
 import React, { useEffect, useState } from 'react'
-import Result from './result';
+import Result from '../results/result';
 import { difficulties, questionCounts, subjects } from '@/lib/quizOptionsSub';
+import { v4 as uuidv4 } from "uuid";
+
 
 const QuizePage = () => {
 
@@ -11,11 +13,25 @@ const QuizePage = () => {
     const [answers, setAnswers] = useState({});
     const [submitted, setSubmitted] = useState(false);
     const [time, setTime] = useState(null)
+    const [guestId, setGuestId] = useState("");
 
     const [subject, setSubject] = useState("JavaScript");
 const [difficulty, setDifficulty] = useState("easy");
 const [numberOfQuestions, setNumberOfQuestions] = useState(5);
 
+
+
+useEffect(() => {
+  let id = localStorage.getItem("guestId");
+  
+
+  if (!id) {
+    id = uuidv4();
+    localStorage.setItem("guestId", id);
+  }
+  console.log('in quize page guestID', id)
+  setGuestId(id);
+}, []);
 
   // for timer
   useEffect(() => {
@@ -32,28 +48,41 @@ const [numberOfQuestions, setNumberOfQuestions] = useState(5);
 // Auto submit if time is over
 useEffect(() => {
   if (time === 0) {
-    setSubmitted(true);
+    // setSubmitted(true);
+    handleSubmit();
   }
 }, [time]);
 
+ 
+
 
     const generateQuiz = async () => {
-        setLoading(true);
+        if (!guestId) return
+        try {
+            
+            setLoading(true);
+            const res = await axios.post("/api/generate-quize", {
+                subject,
+                difficulty,
+                numberOfQuestions,
+                guestId
+            });
+    
+            setQuiz(res.data.quiz);
+            setLoading(false);
+            setSubmitted(false)
+            setAnswers({})
+            setTime(60)
+        } catch (error) {
+            console.log(error)
+        }
+        finally{
+            setLoading(false)
+        }
 
-        const res = await axios.post("/api/generate-quize", {
-            subject,
-            difficulty,
-            numberOfQuestions,
-        });
-
-        setQuiz(res.data.quiz);
-        setLoading(false);
-        setSubmitted(false)
-        setAnswers({})
-        setTime(60)
     };
 
-    // Sunmit answer
+    // Submit answer
     const handleAnswer = (qIndex, selectedOption) => {
         setAnswers((prev) => ({
             ...prev,
@@ -61,9 +90,20 @@ useEffect(() => {
         }));
     };
 
-    const handleSubmit = () => {
-        setSubmitted(true);
-    }
+    const handleSubmit = async () => {
+         if (!guestId) return;
+  try {
+    await axios.post("/api/submit-quiz", {
+      guestId,
+      answers,
+      quiz,
+    });
+
+    setSubmitted(true); 
+  } catch (error) {
+    console.error(error);
+  }
+};
 
 return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex flex-col items-center justify-center p-6">
@@ -75,7 +115,7 @@ return (
                 </p>
             </div>
         )}
-        {quiz.length <=0 &&
+        {quiz?.length <=0 &&
         
         // {/* Quiz Configuration Card */}
         <div className="max-w-2xl w-full bg-white rounded-2xl shadow-xl p-8 mb-6">
@@ -127,7 +167,7 @@ return (
                     </label>
                     <select
                         value={numberOfQuestions}
-                        onChange={(e) => setNumberOfQuestions(e.target.value)}
+                        onChange={(e) => setNumberOfQuestions(Number(e.target.value))}
                         className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition bg-white"
                     >
                         {questionCounts.map((n, i) => (
@@ -241,7 +281,7 @@ return (
         )}
 
         {/* Results */}
-        {submitted && <Result quiz={quiz} answers={answers} />}
+        {submitted && <Result quiz={quiz} answers={answers} guestId={guestId} />}
     </div>
 );
 }
